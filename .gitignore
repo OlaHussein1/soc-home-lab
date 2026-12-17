@@ -1,0 +1,14 @@
+# Wazuh install bundle contains generated passwords and certs - never commit
+wazuh-install-files.tar
+wazuh-install-files/
+*passwords*
+*.pem
+*.key
+
+# Local secrets / notes
+.env
+private-notes.md
+
+# OS junk
+.DS_Store
+Thumbs.db

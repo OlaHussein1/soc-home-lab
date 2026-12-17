@@ -1,0 +1,74 @@
+<!--
+  SOC Home Lab - custom Wazuh detections
+  Deploy to: /var/ossec/etc/rules/local_rules.xml
+  Rule IDs 100100-100199. Test each one with the playbook in docs/03.
+  If a rule does not fire, compare field names against the raw event (docs/01, logall_json).
+-->
+
+<group name="soc_lab,windows,">
+
+  <!-- T1558.003 Kerberoasting
+       4769 = Kerberos service ticket requested. 0x17 = RC4, which roasting tools request
+       because RC4 tickets are much faster to crack. Exclude computer accounts ($) and krbtgt. -->
+  <rule id="100100" level="12">
+    <if_group>windows</if_group>
+    <field name="win.system.eventID">^4769$</field>
+    <field name="win.eventdata.ticketEncryptionType" type="pcre2">^0x(000000)?17$</field>
+    <field name="win.eventdata.serviceName" type="pcre2" negate="yes">(\$$|^krbtgt$)</field>
+    <description>Possible Kerberoasting: RC4 service ticket for $(win.eventdata.serviceName) requested by $(win.eventdata.targetUserName)</description>
+    <mitre>
+      <id>T1558.003</id>
+    </mitre>
+  </rule>
+
+  <!-- T1110.003 Password spraying / brute force
+       60122 = built-in Wazuh rule for failed Windows logon (4625).
+       Fires when one source IP causes 8+ failures within 60 seconds. -->
+  <rule id="100110" level="10" frequency="8" timeframe="60">
+    <if_matched_sid>60122</if_matched_sid>
+    <same_field>win.eventdata.ipAddress</same_field>
+    <description>Possible password spray / brute force: repeated failed logons from $(win.eventdata.ipAddress)</description>
+    <mitre>
+      <id>T1110.003</id>
+    </mitre>
+  </rule>
+
+  <!-- T1098 Account manipulation: member added to a privileged group
+       4728 = global group, 4732 = local group, 4756 = universal group. -->
+  <rule id="100120" level="12">
+    <if_group>windows</if_group>
+    <field name="win.system.eventID" type="pcre2">^(4728|4732|4756)$</field>
+    <field name="win.eventdata.targetUserName" type="pcre2">(?i)^(Domain Admins|Enterprise Admins|Schema Admins|Administrators)$</field>
+    <description>Member added to privileged group $(win.eventdata.targetUserName) by $(win.eventdata.subjectUserName)</description>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <!-- T1059.001 / T1105 PowerShell download cradle
+       4104 = PowerShell script block logging. -->
+  <rule id="100130" level="12">
+    <if_group>windows</if_group>
+    <field name="win.system.eventID">^4104$</field>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?i)(DownloadString|DownloadFile|Net\.WebClient|Invoke-WebRequest|Start-BitsTransfer)</field>
+    <description>PowerShell script block with download behavior on $(win.system.computer)</description>
+    <mitre>
+      <id>T1059.001</id>
+      <id>T1105</id>
+    </mitre>
+  </rule>
+
+  <!-- T1027 Encoded PowerShell command (Sysmon Event 1 = process creation) -->
+  <rule id="100140" level="10">
+    <if_group>windows</if_group>
+    <field name="win.system.channel">^Microsoft-Windows-Sysmon/Operational$</field>
+    <field name="win.system.eventID">^1$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)powershell(\.exe)?["']?\s.*\s-(e|ec|en|enc|encodedcommand)\s</field>
+    <description>Encoded PowerShell command executed by $(win.eventdata.user)</description>
+    <mitre>
+      <id>T1027</id>
+      <id>T1059.001</id>
+    </mitre>
+  </rule>
+
+</group>
